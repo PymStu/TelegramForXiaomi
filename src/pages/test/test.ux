@@ -1,0 +1,397 @@
+<template>
+  <scroll class="page">
+    <div class="content">
+      <text class="title">接口测试</text>
+
+      <text class="status {{statusClass}}">{{statusText}}</text>
+
+      <div class="btn btn-green" onclick="runAll">
+        <text class="btn-text">全部测试</text>
+      </div>
+
+      <div class="btn btn-blue" onclick="testHealth">
+        <text class="btn-text">1. 健康检查 /health</text>
+      </div>
+
+      <div class="btn btn-purple" onclick="testContacts">
+        <text class="btn-text">2. 联系人 /getContacts</text>
+      </div>
+
+      <div class="btn btn-orange" onclick="testGetUpdatesGet">
+        <text class="btn-text">3. 消息 GET /getUpdates</text>
+      </div>
+
+      <div class="btn btn-teal" onclick="testGetUpdatesPost">
+        <text class="btn-text">4. 消息 POST /getUpdates</text>
+      </div>
+
+      <div class="btn btn-red" onclick="testSendMsg">
+        <text class="btn-text">5. 发送消息 POST /</text>
+      </div>
+
+      <div class="btn btn-gray" onclick="goBack">
+        <text class="btn-text">返回</text>
+      </div>
+
+      <div class="result-box" if="{{resultText}}">
+        <text class="result-text">{{resultText}}</text>
+      </div>
+    </div>
+  </scroll>
+</template>
+
+<style>
+.page {
+  background-color: #000000;
+}
+
+.content {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+  padding-bottom: 40px;
+}
+
+.title {
+  font-size: 26px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-bottom: 8px;
+}
+
+.status {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.status-idle {
+  color: #aaaaaa;
+}
+
+.status-loading {
+  color: #ffaa00;
+}
+
+.status-success {
+  color: #00ff88;
+}
+
+.status-error {
+  color: #ff4444;
+}
+
+.btn {
+  width: 88%;
+  height: 44px;
+  justify-content: center;
+  align-items: center;
+  border-radius: 22px;
+  margin-bottom: 8px;
+}
+
+.btn-blue {
+  background-color: #1a73e8;
+}
+
+.btn-green {
+  background-color: #0d8050;
+}
+
+.btn-purple {
+  background-color: #7b1fa2;
+}
+
+.btn-orange {
+  background-color: #e65100;
+}
+
+.btn-red {
+  background-color: #c62828;
+}
+
+.btn-gray {
+  background-color: #333333;
+}
+
+.btn-teal {
+  background-color: #00897b;
+}
+
+.btn-text {
+  font-size: 18px;
+  color: #ffffff;
+}
+
+.result-box {
+  width: 88%;
+  background-color: #1a1a2e;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 6px;
+}
+
+.result-text {
+  font-size: 13px;
+  color: #cccccc;
+}
+
+/* ============ 多屏适配 ============ */
+@media screen and (shape: circle) {
+  .content {
+    padding-top: 44px;
+  }
+}
+
+@media screen and (shape: rect) {
+  .content {
+    padding-top: 18px;
+  }
+}
+</style>
+
+<script>
+import fetch from '@system.fetch'
+import storage from '@system.storage'
+import router from '@system.router'
+
+const CONFIG_KEY = 'telewatch_config'
+
+export default {
+  private: {
+    statusText: '就绪',
+    statusClass: 'status-idle',
+    resultText: '',
+    running: false,
+    workerUrl: 'https://pymstu.top',
+    authKey: 'qqevfdsvsvsdgergestg',
+    chatId: '8653901956'
+  },
+
+  onReady() {
+    this.loadConfig()
+  },
+
+  loadConfig() {
+    storage.get({
+      key: CONFIG_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        if (data.value) {
+          try {
+            const config = JSON.parse(data.value)
+            if (config.workerUrl) this.workerUrl = config.workerUrl
+            if (config.authKey) this.authKey = config.authKey
+            if (config.chatId) this.chatId = config.chatId
+          } catch (e) {}
+        }
+      }
+    })
+  },
+
+  setStatus(type, text) {
+    this.statusClass = 'status-' + type
+    this.statusText = text
+  },
+
+  append(label, info) {
+    const lines = ['【' + label + '】']
+    if (info.method || info.url) {
+      lines.push(info.method + ' ' + info.url)
+    }
+    if (info.code !== undefined) {
+      lines.push('HTTP Code: ' + info.code)
+    }
+    if (info.errCode !== undefined) {
+      lines.push('Err Code: ' + info.errCode)
+    }
+    if (info.body !== undefined) {
+      let bodyStr = info.body
+      if (typeof bodyStr !== 'string') {
+        try {
+          bodyStr = JSON.stringify(bodyStr, null, 2)
+        } catch (e) {
+          bodyStr = String(bodyStr)
+        }
+      }
+      lines.push(bodyStr)
+    }
+    if (info.err !== undefined) {
+      let errStr = info.err
+      if (typeof errStr !== 'string') {
+        try {
+          errStr = JSON.stringify(errStr, null, 2)
+        } catch (e) {
+          errStr = String(errStr)
+        }
+      }
+      lines.push('Err: ' + errStr)
+    }
+    const block = lines.join('\n')
+    this.resultText = this.resultText ? this.resultText + '\n\n' + block : block
+  },
+
+  clearResult() {
+    this.resultText = ''
+  },
+
+  parseBody(res) {
+    try {
+      return typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+    } catch (e) {
+      return null
+    }
+  },
+
+  showBody(label, res) {
+    const data = this.parseBody(res)
+    this.append(label, { method: 'GET', url: '?', code: res.code, body: data ? JSON.stringify(data) : res.data })
+  },
+
+  // ============ 逐个测试 ============
+
+  testHealth() {
+    this.setStatus('loading', '健康检查中...')
+    const url = this.workerUrl + '/health?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      success: (res) => {
+        if (!this.$valid) return
+        this.setStatus(res.code === 200 ? 'success' : 'error',
+          '健康检查 ' + (res.code === 200 ? 'OK' : '异常') + ' HTTP ' + res.code)
+        this.append('健康检查', { method: 'GET', url: url, code: res.code, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', '健康检查失败 (' + code + ')')
+        this.append('健康检查失败', { method: 'GET', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  testContacts() {
+    this.setStatus('loading', '获取联系人中...')
+    const url = this.workerUrl + '/getContacts?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      header: { 'X-Auth-Key': this.authKey },
+      success: (res) => {
+        if (!this.$valid) return
+        const data = this.parseBody(res)
+        const count = data && data.ok && data.contacts ? data.contacts.length : 0
+        this.setStatus(res.code === 200 ? 'success' : 'error',
+          '联系人 ' + (res.code === 200 ? 'OK (' + count + ')' : 'HTTP ' + res.code))
+        this.append('联系人列表', { method: 'GET', url: url, code: res.code, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', '联系人失败 (' + code + ')')
+        this.append('联系人失败', { method: 'GET', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  testGetUpdatesGet() {
+    this.setStatus('loading', 'GET 获取消息中...')
+    const url = this.workerUrl + '/getUpdates?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      header: { 'X-Auth-Key': this.authKey },
+      success: (res) => {
+        if (!this.$valid) return
+        const data = this.parseBody(res)
+        const count = data && data.ok && data.messages ? data.messages.length : 0
+        this.setStatus(res.code === 200 ? 'success' : 'error',
+          'GET 消息 ' + (res.code === 200 ? 'OK (' + count + ')' : 'HTTP ' + res.code))
+        this.append('GET /getUpdates', { method: 'GET', url: url, code: res.code, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', 'GET 消息失败 (' + code + ')')
+        this.append('GET /getUpdates 失败', { method: 'GET', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  testGetUpdatesPost() {
+    this.setStatus('loading', 'POST 获取消息中...')
+    const url = this.workerUrl + '/getUpdates?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'X-Auth-Key': this.authKey
+      },
+      data: JSON.stringify({ offset: 0, timeout: 0 }),
+      success: (res) => {
+        if (!this.$valid) return
+        const data = this.parseBody(res)
+        const count = data && data.ok && data.messages ? data.messages.length : 0
+        this.setStatus(res.code === 200 ? 'success' : 'error',
+          'POST 消息 ' + (res.code === 200 ? 'OK (' + count + ')' : 'HTTP ' + res.code))
+        this.append('POST /getUpdates', { method: 'POST', url: url, code: res.code, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', 'POST 消息失败 (' + code + ')')
+        this.append('POST /getUpdates 失败', { method: 'POST', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  testSendMsg() {
+    this.setStatus('loading', '发送消息中...')
+    const url = this.workerUrl + '?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'X-Auth-Key': this.authKey
+      },
+      data: JSON.stringify({
+        method: 'sendMessage',
+        params: { chat_id: this.chatId, text: '手表接口测试消息' }
+      }),
+      success: (res) => {
+        if (!this.$valid) return
+        const data = this.parseBody(res)
+        const sent = !!(data && data.ok && data.result)
+        this.setStatus(res.code === 200 && sent ? 'success' : 'error',
+          '发送 ' + (sent ? 'OK' : '失败') + ' HTTP ' + res.code)
+        this.append('发送消息', { method: 'POST', url: url, code: res.code, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', '发送失败 (' + code + ')')
+        this.append('发送消息失败', { method: 'POST', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  // ============ 全部测试 ============
+  runAll() {
+    if (this.running) return
+    this.running = true
+    this.setStatus('loading', '正在执行全部测试...')
+    this.testHealth()
+    this.testContacts()
+    this.testGetUpdatesGet()
+    this.testGetUpdatesPost()
+    this.testSendMsg()
+    setTimeout(() => {
+      if (!this.$valid) return
+      this.running = false
+      this.setStatus('success', '全部测试完成')
+    }, 12000)
+  },
+
+  goBack() {
+    router.back()
+  }
+}
+</script>

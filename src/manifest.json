@@ -1,0 +1,56 @@
+{
+  "package": "com.telewatch.app",
+  "name": "TeleWatch",
+  "versionName": "0.1.2",
+  "versionCode": 3,
+  "minPlatformVersion": 1200,
+  "icon": "/common/logo.png",
+  "simulationVersion": "default",
+  "deviceTypeList": [
+    "watch"
+  ],
+  "features": [
+    {
+      "name": "system.router"
+    },
+    {
+      "name": "system.configuration"
+    },
+    {
+      "name": "system.fetch"
+    },
+    {
+      "name": "system.storage"
+    },
+    {
+      "name": "system.prompt"
+    }
+  ],
+  "config": {
+    "logLevel": "log",
+    "designWidth": 336
+  },
+  "router": {
+    "entry": "pages/contacts",
+    "pages": {
+      "pages/contacts": {
+        "component": "contacts"
+      },
+      "pages/chat": {
+        "component": "chat"
+      },
+      "pages/index": {
+        "component": "index"
+      },
+      "pages/settings": {
+        "component": "settings"
+      },
+      "pages/messages": {
+        "component": "messages"
+      },
+      "pages/test": {
+        "component": "test"
+      }
+    }
+  }
+}

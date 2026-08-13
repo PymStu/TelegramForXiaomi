@@ -1,0 +1,442 @@
+<template>
+  <scroll class="page">
+    <div class="content">
+      <text class="title">TeleWatch</text>
+      <text class="subtitle">Telegram 手表客户端</text>
+
+      <!-- 状态显示 -->
+      <text class="status {{statusClass}}">{{statusText}}</text>
+
+      <!-- 结果显示区 -->
+      <div class="result-box" if="{{resultText}}">
+        <text class="result-text">{{resultText}}</text>
+      </div>
+
+      <!-- 测试按钮组 -->
+      <text class="section-title">测试</text>
+
+      <div class="btn btn-blue" onclick="testPublicFetch">
+        <text class="btn-text">1. 公网 fetch</text>
+      </div>
+
+      <div class="btn btn-green" onclick="testWorkerHealth">
+        <text class="btn-text">2. Worker 连通</text>
+      </div>
+
+      <div class="btn btn-purple" onclick="testGetMe">
+        <text class="btn-text">3. Telegram getMe</text>
+      </div>
+
+      <div class="btn btn-orange" onclick="testSendMsg">
+        <text class="btn-text">4. 发送消息</text>
+      </div>
+
+      <div class="btn btn-teal" onclick="goMessages">
+        <text class="btn-text">收消息</text>
+      </div>
+
+      <!-- 导航到设置页 -->
+      <div class="btn btn-gray" onclick="goSettings">
+        <text class="btn-text">设置</text>
+      </div>
+    </div>
+  </scroll>
+</template>
+
+<style>
+.page {
+  background-color: #000000;
+}
+
+.content {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+  padding-bottom: 40px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.subtitle {
+  font-size: 18px;
+  color: #888888;
+  margin-bottom: 12px;
+}
+
+.status {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.status-idle {
+  color: #aaaaaa;
+}
+
+.status-loading {
+  color: #ffaa00;
+}
+
+.status-success {
+  color: #00ff88;
+}
+
+.status-error {
+  color: #ff4444;
+}
+
+.result-box {
+  width: 85%;
+  background-color: #1a1a2e;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+
+.result-text {
+  font-size: 15px;
+  color: #cccccc;
+}
+
+.section-title {
+  font-size: 20px;
+  color: #666666;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.btn {
+  width: 85%;
+  height: 44px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  border-radius: 22px;
+  margin-bottom: 8px;
+}
+
+.btn-blue {
+  background-color: #1a73e8;
+}
+
+.btn-green {
+  background-color: #0d8050;
+}
+
+.btn-purple {
+  background-color: #7b1fa2;
+}
+
+.btn-orange {
+  background-color: #e65100;
+}
+
+.btn-gray {
+  background-color: #333333;
+}
+
+.btn-teal {
+  background-color: #00897b;
+}
+
+.btn-text {
+  font-size: 20px;
+  color: #ffffff;
+  margin-left: 6px;
+}
+
+/* ============ 多屏适配 ============ */
+@media screen and (shape: circle) {
+  .content {
+    padding-top: 46px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .title {
+    font-size: 34px;
+  }
+  .status {
+    font-size: 22px;
+  }
+}
+
+@media screen and (shape: rect) {
+  .content {
+    padding-top: 18px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .title {
+    font-size: 28px;
+  }
+  .status {
+    font-size: 18px;
+  }
+}
+</style>
+
+<script>
+import fetch from '@system.fetch'
+import storage from '@system.storage'
+import router from '@system.router'
+
+export default {
+  private: {
+    statusText: '就绪',
+    statusClass: 'status-idle',
+    resultText: '',
+    workerUrl: 'https://pymstu.top',
+    authKey: '8776494607',
+    chatId: '8653901956'
+  },
+
+  onReady() {
+    this.loadConfig()
+  },
+
+  loadConfig() {
+    storage.get({
+      key: 'telewatch_config',
+      success: (data) => {
+        if (!this.$valid) return
+        if (data.value) {
+          try {
+            const config = JSON.parse(data.value)
+            if (config.workerUrl) this.workerUrl = config.workerUrl
+            if (config.authKey) this.authKey = config.authKey
+            if (config.chatId) this.chatId = config.chatId
+            console.log('配置已加载')
+          } catch (e) {
+            console.log('解析配置失败')
+          }
+        }
+      }
+    })
+  },
+
+  setStatus(type, text) {
+    this.statusClass = 'status-' + type
+    this.statusText = text
+  },
+
+  showResult(text) {
+    if (typeof text === 'string') {
+      this.resultText = text
+    } else {
+      this.resultText = JSON.stringify(text, null, 2)
+    }
+  },
+
+  showDiag(label, info) {
+    const lines = []
+    lines.push('【' + label + '】')
+    if (info.method || info.url) {
+      lines.push(info.method + ' ' + info.url)
+    }
+    if (info.code !== undefined) {
+      lines.push('HTTP Code: ' + info.code)
+    }
+    if (info.errCode !== undefined) {
+      lines.push('Err Code: ' + info.errCode)
+    }
+    if (info.headers) {
+      lines.push('Headers: ' + JSON.stringify(info.headers))
+    }
+    if (info.body !== undefined) {
+      let bodyStr = info.body
+      if (typeof bodyStr !== 'string') {
+        try {
+          bodyStr = JSON.stringify(bodyStr, null, 2)
+        } catch (e) {
+          bodyStr = String(bodyStr)
+        }
+      }
+      lines.push('Body: ' + bodyStr)
+    }
+    if (info.err !== undefined) {
+      let errStr = info.err
+      if (typeof errStr !== 'string') {
+        try {
+          errStr = JSON.stringify(errStr, null, 2)
+        } catch (e) {
+          errStr = String(errStr)
+        }
+      }
+      lines.push('Err: ' + errStr)
+    }
+    this.resultText = lines.join('\n')
+  },
+
+  // === 测试 1: 公网 fetch ===
+  testPublicFetch() {
+    this.setStatus('loading', '测试公网 fetch...')
+    this.resultText = ''
+
+    const url = 'https://httpbin.org/get'
+    fetch.fetch({
+      url: url,
+      success: (res) => {
+        if (!this.$valid) return
+        if (res.code >= 200 && res.code < 300) {
+          this.setStatus('success', '公网 OK! HTTP ' + res.code)
+        } else {
+          this.setStatus('error', '公网返回异常 HTTP ' + res.code)
+        }
+        this.showDiag('公网 fetch', { method: 'GET', url: url, code: res.code, headers: res.headers, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', '公网失败 (' + code + ')')
+        this.showDiag('公网 fetch 失败', { method: 'GET', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  // === 测试 2: Worker 连通 ===
+  testWorkerHealth() {
+    this.setStatus('loading', '测试 Worker...')
+    this.resultText = ''
+
+    const url = this.workerUrl + '/health?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      success: (res) => {
+        if (!this.$valid) return
+        if (res.code >= 200 && res.code < 300) {
+          this.setStatus('success', 'Worker 连通! HTTP ' + res.code)
+        } else {
+          this.setStatus('error', 'Worker 返回异常 HTTP ' + res.code)
+        }
+        this.showDiag('Worker 健康检查', { method: 'GET', url: url, code: res.code, headers: res.headers, body: res.data })
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', 'Worker 连接失败 (' + code + ')')
+        this.showDiag('Worker 健康检查失败', { method: 'GET', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  // === 测试 3: Telegram getMe ===
+  testGetMe() {
+    this.setStatus('loading', '调用 getMe...')
+    this.resultText = ''
+
+    const url = this.workerUrl + '?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'X-Auth-Key': this.authKey
+      },
+      data: JSON.stringify({ method: 'getMe', params: {} }),
+      success: (res) => {
+        if (!this.$valid) return
+        if (res.code === 401) {
+          this.setStatus('error', '鉴权失败,请检查 Auth Key')
+          this.showDiag('getMe 鉴权失败', { method: 'POST', url: url, code: res.code, headers: res.headers, body: res.data })
+          return
+        }
+        if (res.code < 200 || res.code >= 300) {
+          this.setStatus('error', 'HTTP ' + res.code)
+          this.showDiag('getMe 异常', { method: 'POST', url: url, code: res.code, headers: res.headers, body: res.data })
+          return
+        }
+        try {
+          const data = JSON.parse(res.data)
+          if (data.ok) {
+            this.setStatus('success', 'Bot 连接成功!')
+            this.showResult(
+              'Bot: @' + data.result.username +
+              '\nName: ' + data.result.first_name +
+              '\nID: ' + data.result.id
+            )
+          } else {
+            this.setStatus('error', 'Bot 错误')
+            this.showDiag('getMe 业务错误', { method: 'POST', url: url, code: res.code, body: data })
+          }
+        } catch (e) {
+          this.setStatus('error', '解析失败')
+          this.showDiag('getMe 解析失败', { method: 'POST', url: url, code: res.code, body: res.data, err: e.message })
+        }
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', '请求失败 (' + code + ')')
+        this.showDiag('getMe 请求失败', { method: 'POST', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  // === 测试 4: 发送消息 ===
+  testSendMsg() {
+    this.setStatus('loading', '发送消息...')
+    this.resultText = ''
+
+    const msg = 'TeleWatch 测试\n来自小米手表\nfetch 功能正常!'
+
+    const url = this.workerUrl + '?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'X-Auth-Key': this.authKey
+      },
+      data: JSON.stringify({
+        method: 'sendMessage',
+        params: {
+          chat_id: this.chatId,
+          text: msg
+        }
+      }),
+      success: (res) => {
+        if (!this.$valid) return
+        if (res.code === 401) {
+          this.setStatus('error', '鉴权失败,请检查 Auth Key')
+          this.showDiag('发送消息 鉴权失败', { method: 'POST', url: url, code: res.code, headers: res.headers, body: res.data })
+          return
+        }
+        if (res.code < 200 || res.code >= 300) {
+          this.setStatus('error', 'HTTP ' + res.code)
+          this.showDiag('发送消息 异常', { method: 'POST', url: url, code: res.code, headers: res.headers, body: res.data })
+          return
+        }
+        try {
+          const data = JSON.parse(res.data)
+          if (data.ok) {
+            this.setStatus('success', '消息发送成功!')
+            this.showResult('已发送到 Chat ' + this.chatId)
+          } else {
+            this.setStatus('error', '失败: ' + (data.description || '发送失败'))
+            this.showDiag('发送消息 业务错误', { method: 'POST', url: url, code: res.code, body: data })
+          }
+        } catch (e) {
+          this.setStatus('error', '解析失败')
+          this.showDiag('发送消息 解析失败', { method: 'POST', url: url, code: res.code, body: res.data, err: e.message })
+        }
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.setStatus('error', '请求失败 (' + code + ')')
+        this.showDiag('发送消息 请求失败', { method: 'POST', url: url, errCode: code, err: err })
+      }
+    })
+  },
+
+  // === 导航 ===
+  goSettings() {
+    router.push({ uri: '/pages/settings' })
+  },
+
+  goMessages() {
+    router.push({ uri: '/pages/messages' })
+  }
+}
+</script>

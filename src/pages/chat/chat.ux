@@ -1,0 +1,493 @@
+<template>
+  <div class="page">
+    <div class="header">
+      <div class="back-btn" onclick="goBack">
+        <text class="back-text">返回</text>
+      </div>
+      <text class="header-name">{{name}}</text>
+      <div class="header-placeholder"></div>
+    </div>
+
+    <scroll class="msg-scroll" id="msgScroll" scroll-y="true" scroll-bottom="{{scrollBottom}}">
+      <div class="msg-list">
+        <div class="empty" if="{{!messages.length}}">
+          <text class="empty-text">暂无消息，下拉或发送一条试试</text>
+        </div>
+        <div class="bubble-row {{msg.isMe ? 'row-me' : 'row-other'}}" for="{{msg in messages}}" tid="id">
+          <div class="bubble {{msg.isMe ? 'bubble-me' : 'bubble-other'}}">
+            <text class="bubble-text {{msg.isMe ? 'text-me' : 'text-other'}}">{{msg.text}}</text>
+            <text class="bubble-time {{msg.isMe ? 'time-me' : 'time-other'}}">{{msg.time}}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+
+    <div class="compose-bar">
+      <input class="compose-input" type="text" placeholder="输入消息" value="{{draft}}" onchange="onDraftChange" />
+      <div class="send-btn" onclick="sendMessage">
+        <text class="send-text">发送</text>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+.page {
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #0e0e0e;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-top: 8px;
+}
+
+.header {
+  width: 100%;
+  height: 46px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.back-btn {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  align-items: center;
+}
+
+.back-text {
+  font-size: 16px;
+  color: #4da3ff;
+}
+
+.header-name {
+  flex: 1;
+  font-size: 18px;
+  color: #ffffff;
+  font-weight: bold;
+  text-align: center;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.header-placeholder {
+  width: 32px;
+}
+
+.msg-scroll {
+  flex: 1;
+  width: 100%;
+}
+
+.msg-list {
+  width: 100%;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.bubble-row {
+  width: 100%;
+  flex-direction: row;
+  margin-bottom: 8px;
+}
+
+.row-other {
+  justify-content: flex-start;
+}
+
+.row-me {
+  justify-content: flex-end;
+}
+
+.bubble {
+  max-width: 78%;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 16px;
+}
+
+.bubble-other {
+  background-color: #2a2a2e;
+  border-top-left-radius: 3px;
+}
+
+.bubble-me {
+  background-color: #2b6cb0;
+  border-top-right-radius: 3px;
+}
+
+.bubble-text {
+  font-size: 17px;
+}
+
+.text-other {
+  color: #eeeeee;
+}
+
+.text-me {
+  color: #ffffff;
+}
+
+.bubble-time {
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.time-other {
+  color: #888888;
+}
+
+.time-me {
+  color: #cfe2f3;
+}
+
+.compose-bar {
+  width: 100%;
+  height: 56px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  padding-top: 8px;
+  padding-bottom: 12px;
+}
+
+.compose-input {
+  width: 68%;
+  height: 46px;
+  background-color: #2a2a2e;
+  border-radius: 23px;
+  padding-left: 16px;
+  padding-right: 16px;
+  font-size: 16px;
+  color: #ffffff;
+  margin-right: 8px;
+}
+
+.send-btn {
+  width: 22%;
+  height: 44px;
+  border-radius: 22px;
+  background-color: #1a73e8;
+  justify-content: center;
+  align-items: center;
+}
+
+.send-text {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+/* ============ 多屏适配 ============ */
+/* 圆形屏：四周都是弧形边缘。顶部左右角都切得很深，返回键放在
+   左侧必会被圆角包住，所以圆屏把头部改成纵向排列：返回键水平居中
+   放在安全区顶部，名字在下一行；底部输入区也居中，两边留足边距 */
+@media screen and (shape: circle) {
+  .page {
+    padding-left: 26px;
+    padding-right: 26px;
+    padding-top: 14px;
+    padding-bottom: 10px;
+  }
+  .header {
+    flex-direction: column;
+    justify-content: flex-start;
+    height: auto;
+    padding-top: 10px;
+  }
+  .header-name {
+    margin-top: 4px;
+  }
+  .header-placeholder {
+    display: none;
+  }
+  .bubble {
+    max-width: 70%;
+  }
+}
+
+/* 矩形屏（REDMI Watch 5 / Band 9 Pro 等）：通用内边距已经够用 */
+@media screen and (shape: rect) {
+  .page {
+    padding-top: 14px;
+  }
+}
+</style>
+
+<script>
+import fetch from '@system.fetch'
+import storage from '@system.storage'
+import router from '@system.router'
+import prompt from '@system.prompt'
+
+const STORE_KEY = 'telewatch_chat_store'
+const CONFIG_KEY = 'telewatch_config'
+
+export default {
+  protected: {
+    chatId: '',
+    name: ''
+  },
+
+  private: {
+    messages: [],
+    draft: '',
+    scrollBottom: 0,
+    workerUrl: 'https://pymstu.top',
+    authKey: 'qqevfdsvsvsdgergestg',
+    configChatId: '8653901956',
+    sending: false
+  },
+
+  onInit() {
+    if (!this.name) this.name = '聊天'
+  },
+
+  onReady() {
+    this.loadConfig(() => {
+      this.loadMessages()
+      this.pullUpdates()
+    })
+  },
+
+  loadConfig(done) {
+    storage.get({
+      key: CONFIG_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        if (data.value) {
+          try {
+            const config = JSON.parse(data.value)
+            if (config.workerUrl) this.workerUrl = config.workerUrl
+            if (config.authKey) this.authKey = config.authKey
+            if (config.chatId) this.configChatId = config.chatId
+          } catch (e) {}
+        }
+        done && done()
+      },
+      fail: () => { done && done() }
+    })
+  },
+
+  loadMessages() {
+    storage.get({
+      key: STORE_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        let store = {}
+        if (data.value) {
+          try { store = JSON.parse(data.value) } catch (e) { store = {} }
+        }
+        this.messages = this.readMessages(store)
+        this.scrollToBottom()
+      }
+    })
+  },
+
+  // 优先用传入的 chatId；取不到时回退配置的 chatId；再不行就用
+  // store 里第一个有消息的会话，避免因为参数丢失导致空白页
+  readMessages(store) {
+    const candidates = []
+    if (this.chatId) candidates.push(String(this.chatId))
+    if (this.configChatId) candidates.push(String(this.configChatId))
+    for (const key of Object.keys(store)) {
+      candidates.push(key)
+    }
+    for (const key of candidates) {
+      const entry = store[key]
+      if (entry && Array.isArray(entry.messages) && entry.messages.length) {
+        if (!this.chatId) this.chatId = String(key)
+        if (this.name === '聊天' && entry.name) this.name = entry.name
+        return entry.messages
+      }
+    }
+    return []
+  },
+
+  scrollToBottom() {
+    // scroll-bottom 绑定 0 表示贴底显示最新消息；用递增小数保证值发生变化，
+    // 确保即使连续两次都想贴底也能触发重新滚动
+    this.scrollBottom = 0
+    setTimeout(() => {
+      if (this.$valid) this.scrollBottom = 0.001
+    }, 50)
+  },
+
+  // 进入聊天页时主动拉一次 getUpdates，把最新消息合并进本地会话，
+  // 这样消息列表（含历史 + 新消息）是完整的，不会只有刚到的未读消息
+  pullUpdates() {
+    const url = this.workerUrl + '/getUpdates?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      header: { 'X-Auth-Key': this.authKey },
+      success: (res) => {
+        if (!this.$valid) return
+        try {
+          const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+          let incoming = []
+          if (data.ok && Array.isArray(data.messages)) {
+            incoming = data.messages
+          } else if (data.ok && data.result) {
+            incoming = this.rawToIncoming(data.result)
+          }
+          if (incoming.length) {
+            this.mergeIncoming(incoming, () => {
+              this.loadMessages()
+            })
+          }
+        } catch (e) {
+          console.log('解析 getUpdates 失败: ' + e.message)
+        }
+      }
+    })
+  },
+
+  onDraftChange(e) {
+    this.draft = e.value
+  },
+
+  sendMessage() {
+    const text = (this.draft || '').trim()
+    if (!text) return
+    if (this.sending) return
+    this.sending = true
+
+    const targetChatId = this.chatId || this.configChatId
+
+    fetch.fetch({
+      url: this.workerUrl + '?_=' + Date.now(),
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'X-Auth-Key': this.authKey
+      },
+      data: JSON.stringify({
+        method: 'sendMessage',
+        params: { chat_id: targetChatId, text: text }
+      }),
+      success: (res) => {
+        if (!this.$valid) return
+        this.sending = false
+        try {
+          const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+          if (data.ok) {
+            this.appendLocalMessage(text)
+            this.draft = ''
+          } else {
+            prompt.showToast({ message: '发送失败: ' + (data.description || res.code) })
+          }
+        } catch (e) {
+          prompt.showToast({ message: '发送失败 (' + res.code + ')' })
+        }
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.sending = false
+        prompt.showToast({ message: '发送失败 (' + code + ')' })
+      }
+    })
+  },
+
+  // 发送成功后，把这条消息追加进本地会话记录（Telegram getUpdates 不会
+  // 返回机器人自己发出的消息，所以“自己发的”这部分完全靠本地维护）
+  appendLocalMessage(text) {
+    storage.get({
+      key: STORE_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        let store = {}
+        if (data.value) {
+          try { store = JSON.parse(data.value) } catch (e) { store = {} }
+        }
+        const key = this.chatId || this.configChatId
+        if (!store[key]) {
+          store[key] = { name: this.name, messages: [] }
+        }
+        const now = new Date()
+        const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        store[key].messages.push({
+          id: 'local_' + now.getTime(),
+          text: text,
+          time: timeStr,
+          isMe: true,
+          sortKey: now.getTime()
+        })
+        storage.set({ key: STORE_KEY, value: JSON.stringify(store) })
+        this.messages = store[key].messages
+        this.scrollToBottom()
+      }
+    })
+  },
+
+  goBack() {
+    router.back()
+  },
+
+  // 服务端已格式化的数据：{id, sender, text, time, chatId?, isMe?}
+  mergeIncoming(incoming, done) {
+    storage.get({
+      key: STORE_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        let store = {}
+        if (data.value) {
+          try { store = JSON.parse(data.value) } catch (e) { store = {} }
+        }
+        incoming.forEach((m) => {
+          const key = String(m.chatId || this.chatId || this.configChatId || 'default')
+          if (!store[key]) {
+            store[key] = { name: m.sender || '联系人', messages: [] }
+          }
+          if (m.sender) store[key].name = m.sender
+          const exists = store[key].messages.some((x) => x.id === m.id)
+          if (!exists) {
+            store[key].messages.push({
+              id: m.id,
+              text: m.text,
+              time: m.time,
+              isMe: !!m.isMe,
+              sortKey: m.id
+            })
+          }
+        })
+        Object.keys(store).forEach((k) => {
+          store[k].messages.sort((a, b) => a.sortKey - b.sortKey)
+        })
+        storage.set({ key: STORE_KEY, value: JSON.stringify(store) })
+        done && done()
+      },
+      fail: () => { done && done() }
+    })
+  },
+
+  // 兼容未做服务端格式化、直接透传 Telegram 原始 result 的情况
+  rawToIncoming(result) {
+    return result
+      .map((u) => {
+        const msg = u.message
+        if (!msg) return null
+        let sender = ''
+        if (msg.from) {
+          sender = msg.from.first_name || ''
+          if (msg.from.last_name) sender += ' ' + msg.from.last_name
+        }
+        if (!sender) sender = '联系人'
+        const d = msg.date ? new Date(msg.date * 1000) : new Date()
+        const time = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        return {
+          id: u.update_id,
+          chatId: msg.chat ? msg.chat.id : null,
+          sender: sender,
+          text: msg.text || msg.caption || '[非文本消息]',
+          time: time,
+          isMe: msg.from && msg.from.id.toString() === this.configChatId
+        }
+      })
+      .filter((x) => x !== null)
+  }
+}
+</script>

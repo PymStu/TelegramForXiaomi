@@ -1,0 +1,78 @@
+<template>
+  <scroll class="page">
+    <div class="content">
+      <div class="btn" onclick="fetchUpdates">
+        <text class="btn-text">收取消息</text>
+      </div>
+
+      <text class="result-text">{{resultText}}</text>
+    </div>
+  </scroll>
+</template>
+
+<style>
+.page {
+  background-color: #000000;
+}
+
+.content {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+  padding-bottom: 40px;
+}
+
+.btn {
+  width: 85%;
+  height: 44px;
+  justify-content: center;
+  align-items: center;
+  border-radius: 22px;
+  background-color: #1a73e8;
+  margin-bottom: 12px;
+}
+
+.btn-text {
+  font-size: 20px;
+  color: #ffffff;
+}
+
+.result-text {
+  width: 85%;
+  font-size: 14px;
+  color: #cccccc;
+}
+</style>
+
+<script>
+import fetch from '@system.fetch'
+
+export default {
+  private: {
+    resultText: '',
+    workerUrl: 'https://pymstu.top',
+    authKey: 'qqevfdsvsvsdgergestg'
+  },
+
+  fetchUpdates() {
+    fetch.fetch({
+      url: this.workerUrl + '/getUpdates?_=' + Date.now(),
+      method: 'GET',
+      header: {
+        'X-Auth-Key': this.authKey
+      },
+      success: (res) => {
+        if (!this.$valid) return
+        const body = typeof res.data === 'string' ? res.data : JSON.stringify(res.data)
+        this.resultText = 'HTTP ' + res.code + '\n' + body
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        const body = typeof err === 'string' ? err : JSON.stringify(err)
+        this.resultText = 'FAIL ' + code + '\n' + body
+      }
+    })
+  }
+}
+</script>

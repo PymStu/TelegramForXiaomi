@@ -1,0 +1,393 @@
+<template>
+  <div class="page">
+    <div class="header">
+      <text class="header-title">消息</text>
+      <div class="header-right">
+        <text class="header-refresh {{refreshing ? 'refresh-on' : ''}}" onclick="refresh">{{refreshing ? '刷新中' : '刷新'}}</text>
+        <text class="header-settings" onclick="goSettings">设置</text>
+      </div>
+    </div>
+
+    <scroll class="list-scroll" scroll-y="true">
+      <div class="list-wrapper">
+        <div class="empty" if="{{loading}}">
+          <text class="empty-text">正在加载...</text>
+        </div>
+
+        <div class="empty" if="{{!loading && contacts.length === 0}}">
+          <text class="empty-text">{{emptyText}}</text>
+        </div>
+
+        <div class="contact-row" for="{{contacts}}" tid="chatId" onclick="openChat($item.chatId, $item.name)">
+          <div class="avatar">
+            <text class="avatar-text">{{$item.name.substr(0,1)}}</text>
+          </div>
+          <div class="contact-info">
+            <div class="contact-line1">
+              <text class="contact-name">{{$item.name}}</text>
+              <text class="contact-time">{{$item.lastTime}}</text>
+            </div>
+            <text class="contact-preview">{{$item.preview}}</text>
+          </div>
+        </div>
+      </div>
+    </scroll>
+  </div>
+</template>
+
+<style>
+.page {
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #0e0e0e;
+  /* 四角都留出安全边距，不管屏幕是圆是方，物理边缘都不是绝对直角 */
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: 10px;
+}
+
+.header {
+  width: 100%;
+  height: 46px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-title {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.header-right {
+  flex-direction: row;
+  align-items: center;
+}
+
+.header-refresh {
+  font-size: 15px;
+  color: #4da3ff;
+}
+
+.refresh-on {
+  color: #ffaa00;
+}
+
+.header-settings {
+  font-size: 15px;
+  color: #999999;
+  margin-left: 14px;
+}
+
+.list-scroll {
+  flex: 1;
+  width: 100%;
+}
+
+/* 强制内容从顶部开始排列，不随条目数量在 scroll 里垂直居中 */
+.list-wrapper {
+  width: 100%;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  padding-bottom: 20px;
+}
+
+.empty {
+  width: 100%;
+  padding-top: 70px;
+  justify-content: center;
+  align-items: center;
+}
+
+.empty-text {
+  font-size: 15px;
+  color: #666666;
+  text-align: center;
+}
+
+.contact-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 25px;
+  background-color: #2b6cb0;
+  justify-content: center;
+  align-items: center;
+  margin-right: 12px;
+}
+
+.avatar-text {
+  font-size: 22px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.contact-info {
+  flex: 1;
+  flex-direction: column;
+}
+
+.contact-line1 {
+  width: 100%;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.contact-name {
+  font-size: 19px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.contact-time {
+  font-size: 13px;
+  color: #888888;
+}
+
+.contact-preview {
+  font-size: 15px;
+  color: #aaaaaa;
+  lines: 1;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+
+/* ============ 多屏适配 ============ */
+/* 圆形屏：四周弧度更明显，安全边距在通用基础上再加大一圈 */
+@media screen and (shape: circle) {
+  .page {
+    padding-left: 30px;
+    padding-right: 30px;
+    padding-top: 26px;
+  }
+}
+
+/* 矩形屏（REDMI Watch 5 / Band 9 Pro 等）：物理边角通常也带小圆角，
+   通用的 .page 内边距已经够用，顶部再留一点点 */
+@media screen and (shape: rect) {
+  .page {
+    padding-top: 14px;
+  }
+}
+</style>
+
+<script>
+import fetch from '@system.fetch'
+import storage from '@system.storage'
+import router from '@system.router'
+
+const STORE_KEY = 'telewatch_chat_store'
+const CONFIG_KEY = 'telewatch_config'
+
+export default {
+  private: {
+    contacts: [],
+    loading: true,
+    refreshing: false,
+    emptyText: '暂无消息，点击右上角刷新',
+    workerUrl: 'https://pymstu.top',
+    authKey: 'qqevfdsvsvsdgergestg',
+    chatId: '8653901956'
+  },
+
+  onInit() {
+    this.loadConfig(() => {
+      this.loadStoreAndRender()
+      this.refresh()
+    })
+  },
+
+  loadConfig(done) {
+    storage.get({
+      key: CONFIG_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        if (data.value) {
+          try {
+            const config = JSON.parse(data.value)
+            if (config.workerUrl) this.workerUrl = config.workerUrl
+            if (config.authKey) this.authKey = config.authKey
+            if (config.chatId) this.chatId = config.chatId
+          } catch (e) {}
+        }
+        done && done()
+      },
+      fail: () => {
+        done && done()
+      }
+    })
+  },
+
+  // 从本地存储读出已经合并好的会话记录（历史消息 + 之前发送过的消息），
+  // 立即渲染一版联系人列表，不用等网络请求
+  loadStoreAndRender() {
+    storage.get({
+      key: STORE_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        let store = {}
+        if (data.value) {
+          try { store = JSON.parse(data.value) } catch (e) { store = {} }
+        }
+        this.renderContacts(store)
+        this.loading = false
+      },
+      fail: () => {
+        if (!this.$valid) return
+        this.loading = false
+      }
+    })
+  },
+
+  renderContacts(store) {
+    const list = Object.keys(store).map((key) => {
+      const c = store[key]
+      const msgs = c.messages || []
+      const last = msgs[msgs.length - 1]
+      return {
+        chatId: key,
+        name: c.name || '未命名',
+        preview: last ? (last.isMe ? '我: ' + last.text : last.text) : '',
+        lastTime: last ? last.time : '',
+        sortKey: last ? last.sortKey : 0
+      }
+    })
+    list.sort((a, b) => b.sortKey - a.sortKey)
+    this.contacts = list
+  },
+
+  refresh() {
+    if (this.refreshing) return
+    this.refreshing = true
+
+    storage.get({
+      key: STORE_KEY,
+      success: (data) => {
+        if (!this.$valid) return
+        let store = {}
+        if (data.value) {
+          try { store = JSON.parse(data.value) } catch (e) { store = {} }
+        }
+        this.pullUpdates(store)
+      },
+      fail: () => {
+        if (!this.$valid) return
+        this.pullUpdates({})
+      }
+    })
+  },
+
+  pullUpdates(store) {
+    const url = this.workerUrl + '/getUpdates?_=' + Date.now()
+    fetch.fetch({
+      url: url,
+      method: 'GET',
+      header: { 'X-Auth-Key': this.authKey },
+      success: (res) => {
+        if (!this.$valid) return
+        this.refreshing = false
+        try {
+          const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+          if (data.ok && Array.isArray(data.messages)) {
+            this.mergeIncoming(store, data.messages)
+          } else if (data.ok && data.result) {
+            // 兼容未格式化的原始 Telegram result
+            this.mergeIncomingRaw(store, data.result)
+          }
+        } catch (e) {
+          console.log('解析 getUpdates 失败: ' + e.message)
+        }
+        this.saveStore(store)
+        this.renderContacts(store)
+        if (this.contacts.length === 0) {
+          this.emptyText = '暂无消息，点击右上角刷新'
+        }
+      },
+      fail: (err, code) => {
+        if (!this.$valid) return
+        this.refreshing = false
+        this.emptyText = '获取失败 (' + code + ')，点击右上角重试'
+      }
+    })
+  },
+
+  // 服务端已格式化的数据：{id, sender, text, time, chatId?, isMe?}
+  mergeIncoming(store, messages) {
+    messages.forEach((m) => {
+      const key = String(m.chatId || this.chatId || 'default')
+      if (!store[key]) {
+        store[key] = { name: m.sender || '联系人', messages: [] }
+      }
+      if (m.sender) store[key].name = m.sender
+      const exists = store[key].messages.some((x) => x.id === m.id)
+      if (!exists) {
+        store[key].messages.push({
+          id: m.id,
+          text: m.text,
+          time: m.time,
+          isMe: !!m.isMe,
+          sortKey: m.id
+        })
+      }
+    })
+    Object.keys(store).forEach((k) => {
+      store[k].messages.sort((a, b) => a.sortKey - b.sortKey)
+    })
+  },
+
+  // 兼容未做服务端格式化、直接透传 Telegram 原始 result 的情况
+  mergeIncomingRaw(store, result) {
+    const messages = result
+      .map((u) => {
+        const msg = u.message
+        if (!msg) return null
+        let sender = ''
+        if (msg.from) {
+          sender = msg.from.first_name || ''
+          if (msg.from.last_name) sender += ' ' + msg.from.last_name
+        }
+        if (!sender) sender = '联系人'
+        const d = msg.date ? new Date(msg.date * 1000) : new Date()
+        const time = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        return {
+          id: u.update_id,
+          chatId: msg.chat ? msg.chat.id : null,
+          sender: sender,
+          text: msg.text || msg.caption || '[非文本消息]',
+          time: time
+        }
+      })
+      .filter((x) => x !== null)
+    this.mergeIncoming(store, messages)
+  },
+
+  saveStore(store) {
+    storage.set({
+      key: STORE_KEY,
+      value: JSON.stringify(store)
+    })
+  },
+
+  openChat(chatId, name) {
+    router.push({
+      uri: '/pages/chat',
+      params: { chatId: chatId, name: name }
+    })
+  },
+
+  goSettings() {
+    router.push({ uri: '/pages/settings' })
+  }
+}
+</script>

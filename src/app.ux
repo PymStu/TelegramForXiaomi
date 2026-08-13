@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.log('TeleWatch app created')
+  },
+  onDestroy() {
+    console.log('TeleWatch app destroyed')
+  }
+}
+</script>

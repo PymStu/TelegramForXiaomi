@@ -1,0 +1,10 @@
+name = "telewatch-proxy"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+[vars]
+# AUTH_KEY 在 Cloudflare Dashboard 设置（Settings > Variables）
+# BOT_TOKEN 也在 Dashboard 设置为 Secret
+# MY_CHAT_ID：你自己的 Telegram 数字用户 ID，getUpdates 接口用它判断
+#   某条消息是不是你自己发的（isMe 字段）。不设置的话 isMe 会一直是 false。
+#   在 Dashboard > Settings > Variables 里加成普通变量即可，不算敏感信息。

@@ -1,0 +1,207 @@
+<template>
+  <scroll class="page">
+    <div class="content">
+      <text class="title">设置</text>
+
+      <text class="status {{statusClass}}">{{statusText}}</text>
+
+      <text class="label">Worker URL</text>
+      <input class="input" value="{{workerUrl}}" onchange="onUrlChange"
+        placeholder="https://xxx.workers.dev" />
+
+      <text class="label">Auth Key</text>
+      <input class="input" value="{{authKey}}" onchange="onKeyChange"
+        placeholder="your-auth-key" />
+
+      <text class="label">Chat ID</text>
+      <input class="input" value="{{chatId}}" onchange="onChatChange"
+        placeholder="123456789" />
+
+      <div class="btn btn-blue" onclick="saveConfig">
+        <text class="btn-text">保存</text>
+      </div>
+
+      <div class="btn btn-gray" onclick="goBack">
+        <text class="btn-text">返回</text>
+      </div>
+
+      <div class="btn btn-teal" onclick="goTest">
+        <text class="btn-text">接口测试</text>
+      </div>
+    </div>
+  </scroll>
+</template>
+
+<style>
+.page {
+  background-color: #000000;
+}
+
+.content {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+  padding-bottom: 40px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-bottom: 10px;
+}
+
+.status {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.status-idle { color: #aaaaaa; }
+.status-success { color: #00ff88; }
+.status-error { color: #ff4444; }
+
+.label {
+  font-size: 18px;
+  color: #888888;
+  margin-top: 10px;
+  margin-bottom: 4px;
+  width: 85%;
+}
+
+.input {
+  width: 85%;
+  height: 36px;
+  font-size: 16px;
+  color: #ffffff;
+  background-color: #1a1a2e;
+  border-radius: 6px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.btn {
+  width: 85%;
+  height: 44px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  border-radius: 22px;
+  margin-top: 12px;
+}
+
+.btn-blue {
+  background-color: #1a73e8;
+}
+
+.btn-gray {
+  background-color: #333333;
+}
+
+.btn-text {
+  font-size: 20px;
+  color: #ffffff;
+  margin-left: 6px;
+}
+
+/* ============ 多屏适配 ============ */
+@media screen and (shape: circle) {
+  .content {
+    padding-top: 46px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .title {
+    font-size: 30px;
+  }
+}
+
+@media screen and (shape: rect) {
+  .content {
+    padding-top: 18px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .title {
+    font-size: 24px;
+  }
+}
+</style>
+
+<script>
+import storage from '@system.storage'
+import router from '@system.router'
+import prompt from '@system.prompt'
+
+export default {
+  private: {
+    statusText: '',
+    statusClass: 'status-idle',
+    workerUrl: 'https://pymstu.top',
+    authKey: '8776494607',
+    chatId: '8653901956'
+  },
+
+  onReady() {
+    this.loadConfig()
+  },
+
+  loadConfig() {
+    storage.get({
+      key: 'telewatch_config',
+      success: (data) => {
+        if (!this.$valid) return
+        if (data.value) {
+          try {
+            const config = JSON.parse(data.value)
+            if (config.workerUrl) this.workerUrl = config.workerUrl
+            if (config.authKey) this.authKey = config.authKey
+            if (config.chatId) this.chatId = config.chatId
+          } catch (e) {}
+        }
+      }
+    })
+  },
+
+  onUrlChange(e) {
+    this.workerUrl = e.value
+  },
+
+  onKeyChange(e) {
+    this.authKey = e.value
+  },
+
+  onChatChange(e) {
+    this.chatId = e.value
+  },
+
+  saveConfig() {
+    const config = {
+      workerUrl: this.workerUrl,
+      authKey: this.authKey,
+      chatId: this.chatId
+    }
+    storage.set({
+      key: 'telewatch_config',
+      value: JSON.stringify(config),
+      success: () => {
+        this.statusClass = 'status-success'
+        this.statusText = '已保存'
+        prompt.showToast({ message: '配置已保存' })
+      },
+      fail: () => {
+        this.statusClass = 'status-error'
+        this.statusText = '保存失败'
+      }
+    })
+  },
+
+  goBack() {
+    router.back()
+  },
+
+  goTest() {
+    router.push({ uri: '/pages/test' })
+  }
+}
+</script>
